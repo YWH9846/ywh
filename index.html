@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>虚拟社交风险评估问卷</title>
+  <style>
+    :root{--bg:#f6f9fc;--card:#ffffff;--muted:#6b7280;--accent:#2563eb;--ok:#059669;--warn:#f59e0b;--danger:#ef4444}
+    body{font-family:Inter,system-ui,Segoe UI,Roboto,"Helvetica Neue",Arial;margin:0;background:var(--bg);color:#111}
+    .container{max-width:980px;margin:28px auto;padding:20px}
+    .card{background:var(--card);border-radius:12px;box-shadow:0 6px 24px rgba(15,23,42,0.06);padding:20px;margin-bottom:16px}
+    h1{font-size:20px;margin:0 0 8px}
+    p.lead{color:var(--muted);margin:0 0 12px}
+    .question{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid #f2f4f7}
+    .qtxt{flex:1;margin-right:18px}
+    .scale{display:flex;gap:8px}
+    .scale label{display:inline-flex;align-items:center;justify-content:center;width:38px;height:34px;border-radius:6px;background:#f3f6fb;border:1px solid #e6eefc;cursor:pointer}
+    .scale input{display:none}
+    .scale input:checked+label{background:var(--accent);color:white;border-color:transparent}
+    .dim-title{font-weight:600;margin:6px 0 8px}
+    .flex{display:flex;gap:12px}
+    .btn{background:var(--accent);color:white;padding:10px 14px;border-radius:8px;border:0;cursor:pointer;font-weight:600}
+    .btn.secondary{background:#fff;border:1px solid #e6eefc;color:var(--accent)}
+    .results h2{margin:0 0 6px}
+    .bar{height:12px;background:#f1f5f9;border-radius:999px;overflow:hidden}
+    .bar > i{display:block;height:100%;background:linear-gradient(90deg,#60a5fa,#6366f1)}
+    .small{color:var(--muted);font-size:13px}
+    .report{white-space:pre-wrap}
+    @media (max-width:720px){.scale label{width:32px;height:32px}}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <h1>虚拟社交风险评估问卷</h1>
+      <p class="lead">请对下列每一条陈述选择最符合你的程度（完全不符合=1，完全符合=5）。提交后会生成维度得分与风险报告。</p>
+      <form id="quiz">
+        <!-- Dimension sections inserted by JS -->
+      </form>
+      <div style="display:flex;gap:8px;margin-top:12px">
+        <button id="submitBtn" class="btn">提交并生成报告</button>
+        <button id="resetBtn" type="button" class="btn secondary">重置</button>
+      </div>
+    </div>
+
+    <div id="output" class="card" style="display:none">
+      <div class="results">
+        <h2>评估结果</h2>
+        <div id="summary" class="small"></div>
+        <div id="bars" style="margin-top:10px"></div>
+        <h3 style="margin-top:12px">判定报告</h3>
+        <div id="report" class="report small"></div>
+        <div style="margin-top:12px;display:flex;gap:8px">
+          <button id="printBtn" class="btn">打印/保存</button>
+          <button id="redoBtn" class="btn secondary">修改答案</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card small" style="text-align:center">说明：量表每题1-5分，共20题，总分范围20-100。维度分数范围4-20。模板规则基于总分与每个维度阈值自动匹配。</div>
+  </div>
+
+<script>
+// Questionnaire data
+const questionnaire = [
+  {dim:'虚拟情感依赖', items:[
+    '我每天花在虚拟社交（如聊天、游戏、直播）的时间超过3小时。',
+    '如果一段时间不与虚拟朋友联系，我会感到焦虑或空虚。',
+    '我更愿意与虚拟朋友分享心事，而不是现实中的朋友或家人。',
+    '我曾因为虚拟社交而推迟或取消现实中的学习或活动计划。'
+  ]},
+  {dim:'情绪困扰', items:[
+    '我在虚拟社交中容易因他人的言论或态度而感到情绪低落或愤怒。',
+    '当我与虚拟对象发生矛盾时，会影响我一整天的情绪状态。',
+    '我曾因虚拟情感问题（如分手、被拉黑）而长时间情绪低落。',
+    '我常常在虚拟社交后感到更加孤独或空虚。'
+  ]},
+  {dim:'数字消费理性', items:[
+    '我曾为虚拟礼物、游戏装备或打赏花费超出自己预算的金额。',
+    '在虚拟社交中，我曾因为“面子”或“关系”而进行非必要消费。',
+    '我有时会后悔在虚拟平台上的消费行为。',
+    '我曾通过借贷或节省生活费来支持虚拟消费。'
+  ]},
+  {dim:'现实社交能力', items:[
+    '我发现自己更擅长在线上表达，线下与人交流时容易紧张或语塞。',
+    '我近期参加现实社交活动（如聚会、社团活动）的频率明显减少。',
+    '我有时会因沉迷虚拟社交而忽略身边的朋友或家人。',
+    '我觉得现实社交比虚拟社交更累、更难以应对。'
+  ]},
+  {dim:'网络风险意识', items:[
+    '我曾在虚拟社交中向陌生人透露过个人隐私信息（如住址、身份证号等）。',
+    '我有时会轻信虚拟社交中遇到的“高收益投资”或“紧急求助”信息。',
+    '我很少核实虚拟社交对象的真实身份背景。',
+    '我曾遭遇过虚拟社交中的诈骗、骚扰或隐私泄露事件。'
+  ]}
+];
+
+const form = document.getElementById('quiz');
+function buildForm(){
+  questionnaire.forEach((grp,gi)=>{
+    const h = document.createElement('div');
+    h.innerHTML = `<div class="dim-title">${gi+1}. ${grp.dim}（${grp.items.length}题）</div>`;
+    form.appendChild(h);
+    grp.items.forEach((q,qi)=>{
+      const idx = `q_${gi}_${qi}`;
+      const row = document.createElement('div');
+      row.className = 'question';
+      row.innerHTML = `
+        <div class="qtxt"><strong>${gi+1}.${qi+1}</strong> ${q}</div>
+        <div class="scale" aria-label="评分">
+          <input type="radio" id="${idx}_1" name="${idx}" value="1"><label for="${idx}_1">1</label>
+          <input type="radio" id="${idx}_2" name="${idx}" value="2"><label for="${idx}_2">2</label>
+          <input type="radio" id="${idx}_3" name="${idx}" value="3"><label for="${idx}_3">3</label>
+          <input type="radio" id="${idx}_4" name="${idx}" value="4"><label for="${idx}_4">4</label>
+          <input type="radio" id="${idx}_5" name="${idx}" value="5"><label for="${idx}_5">5</label>
+        </div>`;
+      form.appendChild(row);
+    });
+  });
+}
+buildForm();
+
+// Helpers
+function getAnswers(){
+  const answers = [];
+  questionnaire.forEach((grp,gi)=>{
+    const arr = [];
+    grp.items.forEach((_,qi)=>{
+      const name = `q_${gi}_${qi}`;
+      const el = form.querySelector(`input[name="${name}"]:checked`);
+      arr.push(el?parseInt(el.value,10):null);
+    });
+    answers.push(arr);
+  });
+  return answers;
+}
+
+function validate(answers){
+  for(const arr of answers){
+    for(const v of arr) if (v===null) return false;
+  }
+  return true;
+}
+
+function compute(answers){
+  const dims = questionnaire.map((g,i)=>{
+    const sum = answers[i].reduce((a,b)=>a+b,0);
+    return {name:questionnaire[i].dim, score:sum};
+  });
+  const total = dims.reduce((a,b)=>a+b.score,0);
+  return {dims,total};
+}
+
+function classify({dims,total}){
+  // dims: [{name,score}] each 4-20
+  const byName = {};
+  dims.forEach(d=>byName[d.name]=d.score);
+  const flags = {high:[],mid:[],low:[]};
+  dims.forEach(d=>{
+    if (d.score>=16) flags.high.push(d.name);
+    else if (d.score>=11) flags.mid.push(d.name);
+    else flags.low.push(d.name);
+  });
+
+  // Emergency
+  if (total>=90 && byName['情绪困扰']>=18) return {template:'紧急危机型',desc:'总分极高且情绪困扰严重，建议立即寻求专业心理帮助或联系家人/朋友。'};
+
+  if (total>=71){
+    if (flags.high.length===5) return {template:'全面高危型',desc:'五个维度均处于高风险，需要全面干预与专业评估。'};
+    if (flags.high.length===4) return {template:'四重困扰型',desc:'四个维度达到高风险，建议尽快进行系统性干预。'};
+    if (flags.high.length===3) return {template:'三重困扰型',desc:'三项维度高风险，需重视并优先处理最突出的两项。'};
+    if (flags.high.length===2){
+      const a = flags.high;
+      if (a.includes('虚拟情感依赖') && a.includes('情绪困扰')) return {template:'虚拟依赖+情绪困扰复合型',desc:'虚拟依赖与情绪困扰同时显著，可能互相加剧。'};
+      if (a.includes('虚拟情感依赖') && a.includes('数字消费理性')) return {template:'虚拟依赖+消费冲动复合型',desc:'同时存在依赖与消费冲动，可能导致财务与情绪问题。'};
+      if (a.includes('现实社交能力') && a.includes('情绪困扰')) return {template:'社交退化+情绪困扰复合型',desc:'现实社交退化伴随情绪困扰，可能影响日常功能。'};
+      return {template:'双重困扰型',desc:'两项维度达到高风险，建议针对性干预。'};
+    }
+    // fallback high
+    return {template:'高风险（综合）',desc:'总分处于高风险区间，建议尽快咨询专业人士。'};
+  }
+
+  if (total>=41){
+    // mid risk patterns: check primary dimension >=16
+    const primaries = ['虚拟情感依赖','情绪困扰','数字消费理性','现实社交能力','网络风险意识'];
+    for(const p of primaries){
+      if (byName[p]>=16){
+        return {template:`${p}主导型（中风险）`,desc:`${p}为主导中高风险，建议关注该维度并配合其他维度的改善措施。`};
+      }
+    }
+    // two dims >=16
+    if (flags.high.length===2) return {template:'双重困扰型',desc:'两个维度达到高风险水平，需并重应对。'};
+    // all mid-range
+    if (flags.mid.length===5 || dims.every(d=>d.score>=11 && d.score<=15)) return {template:'全面中风险型',desc:'各维度均处于中等风险，适合系统性自我调节与定期监测。'};
+    return {template:'中风险（综合）',desc:'总体处于中风险区间，建议结合具体维度采取行动。'};
+  }
+
+  // low risk total 20-40
+  if (total>=20){
+    if (dims.every(d=>d.score<=10)) return {template:'全面健康型',desc:'各维度均无明显问题，保持良好习惯即可。'};
+    // check if exactly one dim in 11-15 and rest <=10
+    const mids = flags.mid;
+    if (mids.length===1 && flags.high.length===0){
+      const mapping = {
+        '虚拟情感依赖':'轻微依赖预警型',
+        '情绪困扰':'轻微情绪预警型',
+        '数字消费理性':'轻微消费预警型',
+        '现实社交能力':'轻微社交预警型',
+        '网络风险意识':'轻微风险预警型'
+      };
+      return {template:mapping[mids[0]]||'低风险（轻微）',desc:'单一维度轻微超标，建议在该方向上适度调整与观察。'};
+    }
+    return {template:'低风险（综合）',desc:'总体偏低风险，但个别题项可能需要注意。'};
+  }
+
+  // default
+  return {template:'未分类',desc:'结果无法分类，请检查答案。'};
+}
+
+function renderResults(res){
+  const out = document.getElementById('output');
+  out.style.display = 'block';
+  const summary = document.getElementById('summary');
+  summary.innerHTML = `总分：${res.total} 分（范围20-100）\n各维度得分：` + res.dims.map(d=>`${d.name}:${d.score}`).join('，');
+
+  const bars = document.getElementById('bars');
+  bars.innerHTML = '';
+  res.dims.forEach(d=>{
+    const pct = Math.round((d.score-4)/(20-4)*100);
+    const div = document.createElement('div');
+    div.style.marginTop='8px';
+    div.innerHTML = `<div style="display:flex;justify-content:space-between"><div><strong>${d.name}</strong></div><div class="small">${d.score} / 20</div></div>
+      <div class="bar" style="margin-top:6px"><i style="width:${pct}%"></i></div>`;
+    bars.appendChild(div);
+  });
+
+  const rep = classify(res);
+  const reportEl = document.getElementById('report');
+  let advice = `报告类型：${rep.template}\n说明：${rep.desc}\n\n建议：\n`;
+  // general advice per dimension
+  res.dims.forEach(d=>{
+    if (d.score>=16) advice += `- ${d.name}：高风险，请考虑寻求专业帮助或制定具体行动计划。\n`;
+    else if (d.score>=11) advice += `- ${d.name}：中等偏上，建议自我监测并采取改善措施（减少在线时间/预算管控/参加线下活动等）。\n`;
+    else advice += `- ${d.name}：正常范围，继续保持。\n`;
+  });
+  advice += '\n若情绪困扰严重或出现自伤自杀想法，请立即联系当地紧急求助或心理卫生机构。';
+
+  reportEl.textContent = advice;
+}
+
+// Events
+document.getElementById('submitBtn').addEventListener('click',function(e){
+  e.preventDefault();
+  const answers = getAnswers();
+  if (!validate(answers)){
+    alert('请完成所有题目后再提交。');
+    return;
+  }
+  const res = compute(answers);
+  renderResults(res);
+  window.scrollTo({top:0,behavior:'smooth'});
+});
+
+document.getElementById('resetBtn').addEventListener('click',function(){
+  if (!confirm('确认要重置所有答案吗？')) return;
+  const checked = form.querySelectorAll('input:checked');
+  checked.forEach(c=>c.checked=false);
+  document.getElementById('output').style.display='none';
+});
+
+document.getElementById('redoBtn').addEventListener('click',function(){
+  document.getElementById('output').style.display='none';
+  window.scrollTo({top:0,behavior:'smooth'});
+});
+
+document.getElementById('printBtn').addEventListener('click',function(){
+  window.print();
+});
+</script>
+</body>
+</html>
